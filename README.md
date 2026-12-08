@@ -6,6 +6,22 @@ Application intelligente de présentation et de pilotage de documents **PDF & Ta
 
 ## 🚀 1. Lancement de l'Application
 
+### 🌐 Version Web (Déployable sur Vercel)
+
+```powershell
+cd C:\Users\saadd\Desktop\gesture_slide_project
+npm install
+npm run dev
+```
+
+Pour générer le build de production (`dist/`) compatible Vercel :
+
+```powershell
+npm run build
+```
+
+### 🖥️ Version Desktop Python (Windows)
+
 Ouvrez un terminal PowerShell et lancez :
 
 ```powershell
