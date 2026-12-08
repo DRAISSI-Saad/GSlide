@@ -30,6 +30,9 @@ export default function ViewerView({
   gestureStatus,
   cooldownPct,
   camStatus,
+  cameras = [],
+  selectedCameraId = '',
+  onSelectCamera,
   drawings,
   laserNorm,
   thumbnails,
@@ -412,6 +415,21 @@ export default function ViewerView({
                 </button>
               )}
             </h3>
+
+            {cameras.length > 1 && (
+              <select
+                className="cam-select"
+                value={selectedCameraId}
+                onChange={(e) => onSelectCamera(e.target.value)}
+                aria-label="Sélectionner la caméra"
+              >
+                {cameras.map((cam, i) => (
+                  <option key={cam.deviceId || i} value={cam.deviceId}>
+                    {cam.label || `Caméra ${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <div className="cam-box">
               <canvas ref={previewCanvasRef} width={320} height={240} className="cam-canvas" />

@@ -24,6 +24,9 @@ export default function HomeView({
   onDeleteRecent,
   onOpenDemo,
   camStatus,
+  cameras = [],
+  selectedCameraId = '',
+  onSelectCamera,
   onStartCamera,
   errorMessage
 }) {
@@ -197,12 +200,28 @@ export default function HomeView({
 
           <div className="cam-status-bar">
             <span style={{ color: camStatus.color }}>{camStatus.label}</span>
-            {!camStatus.ready && (
-              <button type="button" className="btn-mini" onClick={onStartCamera}>
-                <Camera size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
-                Activer Caméra
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              {cameras.length > 1 && (
+                <select
+                  className="cam-select"
+                  value={selectedCameraId}
+                  onChange={(e) => onSelectCamera(e.target.value)}
+                  aria-label="Sélectionner la caméra"
+                >
+                  {cameras.map((cam, i) => (
+                    <option key={cam.deviceId || i} value={cam.deviceId}>
+                      {cam.label || `Caméra ${i + 1}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!camStatus.ready && (
+                <button type="button" className="btn-mini" onClick={onStartCamera}>
+                  <Camera size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
+                  Activer Caméra
+                </button>
+              )}
+            </div>
           </div>
         </section>
       </div>
