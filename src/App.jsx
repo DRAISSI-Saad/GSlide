@@ -54,6 +54,7 @@ export default function App() {
   const streamRef = useRef(null);
   const previewCanvasRef = useRef(null);
   const engineRef = useRef(null);
+  const isStartingCamRef = useRef(false);
 
   // Refs d'état pour la boucle temps réel
   const currentPageRef = useRef(0);
@@ -165,40 +166,66 @@ export default function App() {
 
   // Démarrer la webcam + MediaPipe HandLandmarker
   const startCamera = useCallback(async () => {
-    if (streamRef.current && engineRef.current) {
+    if (isStartingCamRef.current) return;
+
+    const hasLiveStream = Boolean(
+      streamRef.current &&
+        streamRef.current.getVideoTracks().some((t) => t.readyState === 'live')
+    );
+
+    if (hasLiveStream && engineRef.current?.landmarker) {
+      setCamStatus({
+        ready: true,
+        label: '✓ Caméra opérationnelle & IA prête (MediaPipe + OneEuro)',
+        color: '#a6e3a1'
+      });
       return;
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCamStatus({
         ready: false,
-        label: 'Caméra non supportée par ce navigateur (HTTPS requis)',
+        label: 'Caméra non supportée par ce navigateur (HTTPS ou localhost requis)',
         color: '#f38ba8'
       });
       return;
     }
 
+    isStartingCamRef.current = true;
     try {
+      if (!hasLiveStream) {
+        setCamStatus({
+          ready: false,
+          label: "📷 Demande d'accès à la webcam…",
+          color: '#f9e2af'
+        });
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            facingMode: 'user'
+          },
+          audio: false
+        });
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+      }
+
+      // Afficher immédiatement le retour caméra pendant que MediaPipe s'initialise
       setCamStatus({
-        ready: false,
-        label: '📷 Connexion webcam & chargement IA MediaPipe…',
+        ready: true,
+        label: '🧠 Caméra active — chargement du modèle IA MediaPipe…',
         color: '#f9e2af'
       });
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          facingMode: 'user'
-        },
-        audio: false
+      setGestureStatus({
+        text: 'Chargement du modèle IA…',
+        color: '#f9e2af'
       });
-
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
 
       if (!engineRef.current) {
         engineRef.current = new HandGestureEngine();
@@ -210,12 +237,43 @@ export default function App() {
         label: '✓ Caméra opérationnelle & IA prête (MediaPipe + OneEuro)',
         color: '#a6e3a1'
       });
-    } catch (err) {
-      setCamStatus({
-        ready: false,
-        label: `Caméra indisponible (${err?.message || 'accès refusé'})`,
-        color: '#f38ba8'
+      setGestureStatus({
+        text: 'Prêt : Placez la main au centre',
+        color: '#a6e3a1'
       });
+    } catch (err) {
+      const msg = err?.name === 'NotAllowedError'
+        ? 'Permission webcam refusée dans le navigateur'
+        : err?.name === 'NotFoundError'
+          ? 'Aucune webcam détectée'
+          : err?.message || 'Erreur inconnue';
+
+      const stillLive = Boolean(
+        streamRef.current &&
+          streamRef.current.getVideoTracks().some((t) => t.readyState === 'live')
+      );
+
+      if (!stillLive) {
+        streamRef.current = null;
+        setCamStatus({
+          ready: false,
+          label: `Caméra indisponible (${msg})`,
+          color: '#f38ba8'
+        });
+      } else {
+        // Caméra active mais échec de MediaPipe : garder la vidéo visible et afficher l'erreur IA
+        setCamStatus({
+          ready: true,
+          label: `Caméra active • IA indisponible (${msg})`,
+          color: '#f38ba8'
+        });
+        setGestureStatus({
+          text: `Erreur IA : ${msg}`,
+          color: '#f38ba8'
+        });
+      }
+    } finally {
+      isStartingCamRef.current = false;
     }
   }, []);
 
@@ -464,7 +522,20 @@ export default function App() {
 
   return (
     <>
-      <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
+      <video
+        ref={videoRef}
+        playsInline
+        muted
+        style={{
+          position: 'fixed',
+          width: 2,
+          height: 2,
+          opacity: 0.001,
+          pointerEvents: 'none',
+          top: -10,
+          left: -10
+        }}
+      />
 
       {view === 'home' ? (
         <HomeView

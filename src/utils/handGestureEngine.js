@@ -52,38 +52,43 @@ export class HandGestureEngine {
   async init() {
     if (this.landmarker) return this.landmarker;
 
-    let vision;
-    try {
-      vision = await FilesetResolver.forVisionTasks('/wasm');
-    } catch {
-      vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm'
-      );
+    const attempts = [
+      { wasm: '/wasm', model: '/hand_landmarker.task', delegate: 'GPU' },
+      { wasm: '/wasm', model: '/hand_landmarker.task', delegate: 'CPU' },
+      {
+        wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm',
+        model: '/hand_landmarker.task',
+        delegate: 'CPU'
+      },
+      {
+        wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm',
+        model:
+          'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+        delegate: 'CPU'
+      }
+    ];
+
+    let lastErr = null;
+    for (const attempt of attempts) {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(attempt.wasm);
+        this.landmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: attempt.model,
+            delegate: attempt.delegate
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+          minHandDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.6
+        });
+        return this.landmarker;
+      } catch (err) {
+        lastErr = err;
+      }
     }
 
-    const baseOptions = {
-      modelAssetPath: '/hand_landmarker.task'
-    };
-
-    try {
-      this.landmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { ...baseOptions, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numHands: 2,
-        minHandDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.6
-      });
-    } catch {
-      this.landmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { ...baseOptions, delegate: 'CPU' },
-        runningMode: 'VIDEO',
-        numHands: 2,
-        minHandDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.6
-      });
-    }
-
-    return this.landmarker;
+    throw lastErr || new Error('Impossible de charger le modèle MediaPipe HandLandmarker.');
   }
 
   resetFilters() {
@@ -108,13 +113,18 @@ export class HandGestureEngine {
       }
     };
 
-    if (!videoEl || videoEl.readyState < 2) {
+    if (
+      !videoEl ||
+      videoEl.readyState < 2 ||
+      !videoEl.videoWidth ||
+      !videoEl.videoHeight
+    ) {
       return emptyResult;
     }
 
     const ctx = previewCanvas ? previewCanvas.getContext('2d') : null;
-    const width = previewCanvas ? previewCanvas.width : videoEl.videoWidth || 320;
-    const height = previewCanvas ? previewCanvas.height : videoEl.videoHeight || 240;
+    const width = previewCanvas ? previewCanvas.width : videoEl.videoWidth;
+    const height = previewCanvas ? previewCanvas.height : videoEl.videoHeight;
 
     // 1. Dessiner le flux webcam en miroir (comme cv2.flip(frame, 1))
     if (ctx) {
@@ -151,8 +161,14 @@ export class HandGestureEngine {
     }
     this.lastVideoTime = videoEl.currentTime;
 
-    const result = this.landmarker.detectForVideo(videoEl, nowMs);
-    if (!result.landmarks || result.landmarks.length === 0) {
+    let result;
+    try {
+      result = this.landmarker.detectForVideo(videoEl, nowMs);
+    } catch {
+      return emptyResult;
+    }
+
+    if (!result?.landmarks || result.landmarks.length === 0) {
       this.resetFilters();
       return emptyResult;
     }
